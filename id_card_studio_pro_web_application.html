@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CardForge Pro — Enterprise ID Card Generator</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- QR Code Generator (QRious) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+  
+  <!-- Barcode Generator (JsBarcode) -->
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  
+  <!-- HTML2Canvas & jsPDF for High-Res PNG/JPG/PDF Export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <!-- PapaParse for CSV Bulk Upload -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+  <!-- JSZip for Bulk Download -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            jakarta: ['Plus Jakarta Sans', 'sans-serif'],
+            serif: ['Playfair Display', 'serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #fafafa;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #d4d4d4;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #737373;
+    }
+
+    /* Minimal Architectural Dot Grid for Editor */
+    .canvas-grid {
+      background-color: #fafafa;
+      background-image: radial-gradient(#d4d4d4 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* Crisp Monochrome Card Elevation */
+    .id-card-shadow {
+      box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Hide number input arrows */
+    input[type=number]::-webkit-inner-spin-button, 
+    input[type=number]::-webkit-outer-spin-button { 
+      -webkit-appearance: none; 
+      margin: 0; 
+    }
+  </style>
+</head>
+<body class="bg-neutral-50 text-neutral-900 font-sans antialiased selection:bg-black selection:text-white">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-white border-b border-neutral-200 sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-3 cursor-pointer" onclick="switchView('dashboard')">
+        <div class="w-9 h-9 rounded-lg bg-black flex items-center justify-center text-white">
+          <i data-lucide="id-card" class="w-5 h-5"></i>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="font-bold text-lg tracking-tight text-black">CardForge</span>
+          <span class="hidden sm:inline-block text-[10px] font-mono font-semibold uppercase tracking-widest px-2 py-0.5 rounded border border-neutral-300 text-neutral-700 bg-neutral-100">MONO</span>
+        </div>
+      </div>
+
+      <!-- Main Navigation Tabs -->
+      <nav class="flex items-center bg-neutral-100 p-1 rounded-lg border border-neutral-200/80 overflow-x-auto max-w-full">
+        <button onclick="switchView('dashboard')" id="nav-dashboard" class="nav-btn flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all bg-black text-white">
+          <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+          <span>Dashboard</span>
+        </button>
+        <button onclick="switchView('editor')" id="nav-editor" class="nav-btn flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all text-neutral-600 hover:text-black">
+          <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+          <span>Live Editor</span>
+        </button>
+        <button onclick="switchView('bulk')" id="nav-bulk" class="nav-btn flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all text-neutral-600 hover:text-black">
+          <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+          <span>Bulk CSV</span>
+        </button>
+        <button onclick="switchView('templates')" id="nav-templates" class="nav-btn flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all text-neutral-600 hover:text-black">
+          <i data-lucide="grid" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Templates</span>
+        </button>
+      </nav>
+
+      <!-- User / Quick Action -->
+      <div class="flex items-center gap-3">
+        <button onclick="switchView('editor')" class="hidden md:flex items-center gap-2 bg-black hover:bg-neutral-800 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          <span>New Card</span>
+        </button>
+        <button onclick="toggleAuthModal()" class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border border-neutral-200 hover:border-black transition-colors bg-white">
+          <div class="w-7 h-7 rounded-full bg-black text-white text-[11px] font-mono font-bold flex items-center justify-center" id="user-avatar">HR</div>
+          <span class="text-xs font-medium text-neutral-700 hidden lg:inline" id="user-display-name">Admin Workspace</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: DASHBOARD                                                     -->
+  <!-- ===================================================================== -->
+  <main id="view-dashboard" class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <!-- Hero Welcome Banner -->
+    <div class="bg-black rounded-2xl p-6 sm:p-10 text-white mb-8 border border-neutral-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div class="max-w-xl">
+        <span class="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest px-2.5 py-1 rounded border border-neutral-700 text-neutral-300 mb-4">
+          Minimal Identity Studio • 300 DPI
+        </span>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight mb-2">Create Print-Ready ID Cards Instantly</h1>
+        <p class="text-neutral-400 text-sm sm:text-base leading-relaxed">Design high-contrast employee badges, student credentials, and event passes—or upload a CSV spreadsheet to batch-generate hundreds of cards at once.</p>
+      </div>
+      <div class="flex flex-wrap gap-3 w-full md:w-auto">
+        <button onclick="switchView('editor')" class="flex-1 md:flex-none justify-center flex items-center gap-2 bg-white hover:bg-neutral-200 text-black font-semibold text-xs px-5 py-3.5 rounded-xl transition-all">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Create New ID Card</span>
+        </button>
+        <button onclick="switchView('bulk')" class="flex-1 md:flex-none justify-center flex items-center gap-2 bg-transparent hover:bg-neutral-900 text-white font-semibold text-xs px-5 py-3.5 rounded-xl border border-neutral-700 transition-all">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          <span>Bulk Generation</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- KPI Metric Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div class="bg-white p-5 rounded-xl border border-neutral-200">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-mono uppercase tracking-wider text-neutral-500">Total Generated</span>
+          <div class="w-8 h-8 rounded-lg bg-neutral-100 text-black flex items-center justify-center">
+            <i data-lucide="credit-card" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="text-3xl font-bold tracking-tight text-black" id="stat-total-cards">1,284</div>
+        <p class="text-xs text-neutral-500 mt-1 flex items-center gap-1">
+          <i data-lucide="arrow-up-right" class="w-3.5 h-3.5 text-black"></i> +14% this month
+        </p>
+      </div>
+
+      <div class="bg-white p-5 rounded-xl border border-neutral-200">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-mono uppercase tracking-wider text-neutral-500">Templates</span>
+          <div class="w-8 h-8 rounded-lg bg-neutral-100 text-black flex items-center justify-center">
+            <i data-lucide="layout-template" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="text-3xl font-bold tracking-tight text-black">6</div>
+        <p class="text-xs text-neutral-500 mt-1">Swiss Minimal & Monochrome</p>
+      </div>
+
+      <div class="bg-white p-5 rounded-xl border border-neutral-200">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-mono uppercase tracking-wider text-neutral-500">Verifications</span>
+          <div class="w-8 h-8 rounded-lg bg-neutral-100 text-black flex items-center justify-center">
+            <i data-lucide="qr-code" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="text-3xl font-bold tracking-tight text-black">99.8%</div>
+        <p class="text-xs text-neutral-500 mt-1">QR & Code128 active</p>
+      </div>
+
+      <div class="bg-white p-5 rounded-xl border border-neutral-200">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-mono uppercase tracking-wider text-neutral-500">Print Output</span>
+          <div class="w-8 h-8 rounded-lg bg-neutral-100 text-black flex items-center justify-center">
+            <i data-lucide="printer" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="text-3xl font-bold tracking-tight text-black">300 DPI</div>
+        <p class="text-xs text-neutral-500 mt-1">CR80 & A4 Imposition</p>
+      </div>
+    </div>
+
+    <!-- Recent ID Cards & Export History -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Recent Cards -->
+      <div class="lg:col-span-2 bg-white rounded-xl border border-neutral-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between">
+          <h2 class="font-bold text-sm uppercase tracking-wider text-black">Recent ID Cards</h2>
+          <button onclick="switchView('editor')" class="text-xs font-semibold text-black hover:underline">Open Editor →</button>
+        </div>
+        <div class="divide-y divide-neutral-100" id="recent-cards-list">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </div>
+
+      <!-- Download History -->
+      <div class="bg-white rounded-xl border border-neutral-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between">
+          <h2 class="font-bold text-sm uppercase tracking-wider text-black">Export History</h2>
+          <span class="text-[11px] font-mono text-neutral-400">LOG</span>
+        </div>
+        <div class="p-4 space-y-2.5 max-h-[360px] overflow-y-auto" id="download-history-list">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: TEMPLATE GALLERY                                              -->
+  <!-- ===================================================================== -->
+  <main id="view-templates" class="hidden max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-black">Minimalist Card Templates</h1>
+        <p class="text-sm text-neutral-500 mt-1">Select a stark black & white structural layout, then customize typography and fields.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="filterTemplates('all', this)" class="tpl-filter px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-black text-white">All</button>
+        <button onclick="filterTemplates('corporate', this)" class="tpl-filter px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-neutral-200 text-neutral-600 hover:border-black">Corporate</button>
+        <button onclick="filterTemplates('education', this)" class="tpl-filter px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-neutral-200 text-neutral-600 hover:border-black">Academic</button>
+        <button onclick="filterTemplates('event', this)" class="tpl-filter px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-neutral-200 text-neutral-600 hover:border-black">Event Pass</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" id="templates-grid">
+      <!-- Populated by JS -->
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 3: LIVE ID CARD EDITOR (3-SECTION WORKSPACE)                     -->
+  <!-- ===================================================================== -->
+  <main id="view-editor" class="hidden h-[calc(100vh-4rem)] flex flex-col lg:flex-row overflow-hidden">
+    
+    <!-- Mobile Drawer Switcher -->
+    <div class="lg:hidden bg-white border-b border-neutral-200 px-4 py-2 flex items-center justify-around gap-2 shrink-0">
+      <button onclick="setMobileEditorTab('data')" id="mob-tab-data" class="flex-1 py-1.5 rounded-md text-xs font-semibold bg-black text-white">1. Details</button>
+      <button onclick="setMobileEditorTab('preview')" id="mob-tab-preview" class="flex-1 py-1.5 rounded-md text-xs font-semibold text-neutral-600">2. Preview</button>
+      <button onclick="setMobileEditorTab('style')" id="mob-tab-style" class="flex-1 py-1.5 rounded-md text-xs font-semibold text-neutral-600">3. Export</button>
+    </div>
+
+    <!-- SECTION 1: LEFT SIDEBAR (Personal Info, Org Info, Photo & Logo) -->
+    <aside id="editor-left-sidebar" class="w-full lg:w-[360px] xl:w-[390px] bg-white border-r border-neutral-200 flex flex-col h-full overflow-hidden shrink-0">
+      <!-- Sub-tabs inside Left Sidebar -->
+      <div class="flex border-b border-neutral-200 px-3 pt-3 gap-1 bg-neutral-50 shrink-0">
+        <button onclick="switchLeftTab('person')" id="ltab-person" class="flex-1 pb-2.5 text-xs font-semibold border-b-2 border-black text-black">Personal</button>
+        <button onclick="switchLeftTab('org')" id="ltab-org" class="flex-1 pb-2.5 text-xs font-semibold border-b-2 border-transparent text-neutral-500 hover:text-black">Organization</button>
+        <button onclick="switchLeftTab('media')" id="ltab-media" class="flex-1 pb-2.5 text-xs font-semibold border-b-2 border-transparent text-neutral-500 hover:text-black">Photo & Logo</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto flex-1 space-y-4">
+        <!-- TAB A: Personal Information -->
+        <div id="lpanel-person" class="space-y-3.5">
+          <div>
+            <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Full Name *</label>
+            <input type="text" data-field="fullName" value="Aarav Sharma" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">ID Number *</label>
+              <input type="text" data-field="idNumber" value="EMP-2026-084" class="card-input w-full px-3 py-2 text-sm font-mono rounded-lg border border-neutral-300 focus:border-black outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Blood Group</label>
+              <select data-field="bloodGroup" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none bg-white">
+                <option value="O+">O+</option>
+                <option value="O-">O-</option>
+                <option value="A+">A+</option>
+                <option value="A-">A-</option>
+                <option value="B+" selected>B+</option>
+                <option value="B-">B-</option>
+                <option value="AB+">AB+</option>
+                <option value="AB-">AB-</option>
+                <option value="">Hide</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Designation / Class</label>
+              <input type="text" data-field="designation" value="Senior Product Lead" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Department</label>
+              <input type="text" data-field="department" value="Engineering & UX" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Date of Birth</label>
+              <input type="text" data-field="dob" value="14 Aug 1995" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Phone Number</label>
+              <input type="text" data-field="phone" value="+91 98110 44290" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Email Address</label>
+            <input type="email" data-field="email" value="aarav.sharma@nexatech.io" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Address (Back)</label>
+            <textarea rows="2" data-field="address" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none">Sector 62, Electronic City, Noida, UP 201309</textarea>
+          </div>
+        </div>
+
+        <!-- TAB B: Organization Info -->
+        <div id="lpanel-org" class="hidden space-y-3.5">
+          <div>
+            <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Company / School Name *</label>
+            <input type="text" data-field="orgName" value="NEXATECH SYSTEMS" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Tagline / Subtitle</label>
+            <input type="text" data-field="orgTagline" value="INNOVATION & CLOUD LABS" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Expiry Date</label>
+              <input type="text" data-field="expiryDate" value="31 Dec 2028" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Helpline</label>
+              <input type="text" data-field="orgContact" value="+91 120 455 8900" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Website</label>
+            <input type="text" data-field="website" value="www.nexatech.io" class="card-input w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 focus:border-black outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1">Back Side Terms</label>
+            <textarea rows="3" data-field="terms" class="card-input w-full px-3 py-2 text-xs rounded-lg border border-neutral-300 focus:border-black outline-none">1. This card is the property of the issuing organization and must be worn visibly at all times.
+2. If found, please return to the security desk or contact the helpline above.</textarea>
+          </div>
+        </div>
+
+        <!-- TAB C: Photo & Logo Upload + Crop/Zoom -->
+        <div id="lpanel-media" class="hidden space-y-5">
+          <!-- Profile Photo Upload -->
+          <div class="p-4 rounded-xl border border-neutral-200 bg-neutral-50 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-mono font-bold text-black uppercase tracking-wider">ID Photograph</span>
+              <button onclick="resetPhoto()" class="text-xs text-neutral-500 hover:text-black underline font-medium">Reset</button>
+            </div>
+            
+            <label class="flex flex-col items-center justify-center p-4 border border-dashed border-neutral-400 rounded-lg bg-white hover:border-black cursor-pointer transition-colors">
+              <i data-lucide="camera" class="w-5 h-5 text-black mb-1"></i>
+              <span class="text-xs font-semibold text-black">Upload Portrait Photo</span>
+              <span class="text-[11px] text-neutral-400">PNG, JPG up to 5MB</span>
+              <input type="file" id="photo-upload-input" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'photo')" />
+            </label>
+
+            <!-- Monochrome Photo Filter Toggle -->
+            <label class="flex items-center justify-between pt-1 cursor-pointer">
+              <span class="text-xs font-medium text-neutral-700">B&W Editorial Photo Filter</span>
+              <input type="checkbox" id="toggle-bw-photo" checked onchange="updateDesignSetting('bwPhoto', this.checked)" class="w-4 h-4 accent-black rounded" />
+            </label>
+
+            <!-- Photo Framing / Crop Controls -->
+            <div class="space-y-2 pt-1">
+              <div class="flex justify-between text-xs text-neutral-600">
+                <span>Photo Zoom</span>
+                <span id="photo-zoom-val" class="font-mono">100%</span>
+              </div>
+              <input type="range" id="photo-zoom" min="80" max="200" value="100" oninput="updatePhotoTransform()" class="w-full accent-black" />
+              
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <div>
+                  <span class="text-[11px] text-neutral-500">Horizontal Pan</span>
+                  <input type="range" id="photo-x" min="-40" max="40" value="0" oninput="updatePhotoTransform()" class="w-full accent-black" />
+                </div>
+                <div>
+                  <span class="text-[11px] text-neutral-500">Vertical Pan</span>
+                  <input type="range" id="photo-y" min="-40" max="40" value="0" oninput="updatePhotoTransform()" class="w-full accent-black" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Organization Logo Upload -->
+          <div class="p-4 rounded-xl border border-neutral-200 bg-neutral-50 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-mono font-bold text-black uppercase tracking-wider">Organization Logo</span>
+              <button onclick="resetLogo()" class="text-xs text-neutral-500 hover:text-black underline font-medium">Reset</button>
+            </div>
+            <label class="flex items-center gap-3 p-3 border border-neutral-300 rounded-lg bg-white hover:border-black cursor-pointer transition-colors">
+              <div class="w-9 h-9 rounded bg-neutral-100 text-black flex items-center justify-center shrink-0">
+                <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <div class="text-xs font-semibold text-black">Upload Logo Image</div>
+                <div class="text-[11px] text-neutral-400">Monochrome PNG recommended</div>
+              </div>
+              <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'logo')" />
+            </label>
+          </div>
+
+          <!-- Custom Background Image Upload -->
+          <div class="p-4 rounded-xl border border-neutral-200 bg-neutral-50 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-mono font-bold text-black uppercase tracking-wider">Card Watermark / Texture</span>
+              <button onclick="clearBgImage()" class="text-xs text-neutral-500 hover:text-black underline font-medium">Clear</button>
+            </div>
+            <label class="flex items-center gap-3 p-3 border border-neutral-300 rounded-lg bg-white hover:border-black cursor-pointer transition-colors">
+              <div class="w-9 h-9 rounded bg-neutral-100 text-black flex items-center justify-center shrink-0">
+                <i data-lucide="image" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <div class="text-xs font-semibold text-black">Upload Watermark</div>
+                <div class="text-[11px] text-neutral-400">Subtle monochrome texture</div>
+              </div>
+              <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'bg')" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- SECTION 2: CENTER LIVE PREVIEW CANVAS -->
+    <section id="editor-center-canvas" class="hidden lg:flex flex-1 flex-col canvas-grid relative overflow-hidden">
+      <!-- Top Canvas Toolbar -->
+      <div class="bg-white/95 backdrop-blur border-b border-neutral-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 z-10">
+        <!-- Front / Back Toggle -->
+        <div class="flex items-center bg-neutral-100 p-1 rounded-lg border border-neutral-200">
+          <button onclick="setCardSide('front')" id="btn-side-front" class="px-3 py-1 rounded-md text-xs font-semibold bg-black text-white transition-all">Front Side</button>
+          <button onclick="setCardSide('back')" id="btn-side-back" class="px-3 py-1 rounded-md text-xs font-semibold text-neutral-600 hover:text-black transition-all">Back Side</button>
+        </div>
+
+        <!-- Undo / Redo & Zoom Controls -->
+        <div class="flex items-center gap-1.5">
+          <button onclick="undoAction()" title="Undo" class="p-2 rounded-lg text-neutral-600 hover:bg-neutral-100 hover:text-black disabled:opacity-30" id="btn-undo">
+            <i data-lucide="undo-2" class="w-4 h-4"></i>
+          </button>
+          <button onclick="redoAction()" title="Redo" class="p-2 rounded-lg text-neutral-600 hover:bg-neutral-100 hover:text-black disabled:opacity-30" id="btn-redo">
+            <i data-lucide="redo-2" class="w-4 h-4"></i>
+          </button>
+          <div class="h-4 w-px bg-neutral-200 mx-1"></div>
+          <button onclick="adjustCanvasZoom(-0.1)" class="p-1.5 rounded-lg text-neutral-600 hover:bg-neutral-100 hover:text-black">
+            <i data-lucide="zoom-out" class="w-4 h-4"></i>
+          </button>
+          <span id="canvas-zoom-label" class="text-xs font-mono font-semibold text-black w-12 text-center">100%</span>
+          <button onclick="adjustCanvasZoom(0.1)" class="p-1.5 rounded-lg text-neutral-600 hover:bg-neutral-100 hover:text-black">
+            <i data-lucide="zoom-in" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Quick Save -->
+        <button onclick="saveCurrentCardToDashboard()" class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-black hover:bg-neutral-800 text-white text-xs font-semibold transition-colors">
+          <i data-lucide="bookmark-check" class="w-3.5 h-3.5"></i>
+          <span>Save Card</span>
+        </button>
+      </div>
+
+      <!-- Interactive Stage -->
+      <div class="flex-1 flex items-center justify-center p-6 overflow-auto">
+        <div id="card-zoom-wrapper" class="transition-transform duration-200 origin-center">
+          <!-- THE LIVE ID CARD RENDER TARGET -->
+          <div id="id-card-render" class="relative bg-white rounded-xl overflow-hidden id-card-shadow select-none transition-all duration-300" style="width: 340px; height: 540px;">
+            <!-- Card Content Dynamically Injected Here -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Dimension Status Bar -->
+      <div class="bg-white/95 backdrop-blur border-t border-neutral-200 px-4 py-2 flex items-center justify-between text-[11px] font-mono text-neutral-500">
+        <span id="card-dim-status">CR80 STANDARD • VERTICAL (54MM × 85.6MM)</span>
+        <span>MONOCHROME PRINT ENGINE</span>
+      </div>
+    </section>
+
+    <!-- SECTION 3: RIGHT SIDEBAR (Templates, Monochrome Shades, Fonts, QR/Barcode & Export) -->
+    <aside id="editor-right-sidebar" class="hidden lg:flex w-full lg:w-[340px] xl:w-[360px] bg-white border-l border-neutral-200 flex-col h-full overflow-hidden shrink-0">
+      <div class="p-5 overflow-y-auto flex-1 space-y-6">
+        
+        <!-- 1. Template & Orientation -->
+        <div>
+          <h3 class="text-[11px] font-mono font-bold uppercase tracking-wider text-neutral-400 mb-3">Layout & Orientation</h3>
+          <div class="grid grid-cols-2 gap-2 mb-3">
+            <button onclick="setOrientation('vertical')" id="orient-vertical" class="flex items-center justify-center gap-2 py-2 px-3 rounded-lg border-2 border-black bg-neutral-100 text-black text-xs font-semibold">
+              <i data-lucide="smartphone" class="w-3.5 h-3.5"></i> Vertical
+            </button>
+            <button onclick="setOrientation('horizontal')" id="orient-horizontal" class="flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-neutral-200 text-neutral-600 hover:border-black text-xs font-semibold">
+              <i data-lucide="credit-card" class="w-3.5 h-3.5"></i> Horizontal
+            </button>
+          </div>
+
+          <label class="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1.5">Minimal Theme</label>
+          <select id="editor-template-select" onchange="applyTemplatePreset(this.value)" class="w-full px-3 py-2 text-xs font-medium rounded-lg border border-neutral-300 bg-white focus:border-black outline-none">
+            <option value="swiss-grid">Swiss Editorial Light (White / Black)</option>
+            <option value="obsidian-noir">Obsidian Noir (Inverted Black)</option>
+            <option value="academic-mono">Academic Minimalist</option>
+            <option value="minimal-stripe">Horizontal Architectural</option>
+            <option value="event-vip">Press / VIP High-Contrast</option>
+          </select>
+        </div>
+
+        <!-- 2. Monochrome Palette & Typography -->
+        <div class="pt-4 border-t border-neutral-200 space-y-3">
+          <h3 class="text-[11px] font-mono font-bold uppercase tracking-wider text-neutral-400">Monochrome Contrast</h3>
+          
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-neutral-700">Primary Ink Tone</span>
+            <div class="flex items-center gap-2">
+              <button onclick="setBrandColor('#000000')" title="Pure Black" class="w-5 h-5 rounded-full bg-black border border-neutral-300 hover:scale-110 transition-transform"></button>
+              <button onclick="setBrandColor('#171717')" title="Charcoal" class="w-5 h-5 rounded-full bg-neutral-900 border border-neutral-300 hover:scale-110 transition-transform"></button>
+              <button onclick="setBrandColor('#404040')" title="Graphite" class="w-5 h-5 rounded-full bg-neutral-700 border border-neutral-300 hover:scale-110 transition-transform"></button>
+              <button onclick="setBrandColor('#737373')" title="Slate Gray" class="w-5 h-5 rounded-full bg-neutral-500 border border-neutral-300 hover:scale-110 transition-transform"></button>
+              <input type="color" id="primary-color-picker" value="#000000" oninput="setBrandColor(this.value)" class="w-6 h-6 rounded cursor-pointer border-0 bg-transparent" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <div>
+              <label class="block text-[11px] font-mono text-neutral-500 mb-1">Typography</label>
+              <select id="font-family-select" onchange="updateDesignSetting('fontFamily', this.value)" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-neutral-300 bg-white">
+                <option value="Inter">Inter (Swiss Sans)</option>
+                <option value="JetBrains Mono">JetBrains Mono</option>
+                <option value="Playfair Display">Playfair (Editorial)</option>
+                <option value="Plus Jakarta Sans">Jakarta Sans</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-mono text-neutral-500 mb-1">Photo Frame</label>
+              <select id="photo-shape-select" onchange="updateDesignSetting('photoShape', this.value)" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-neutral-300 bg-white">
+                <option value="square">Sharp Square</option>
+                <option value="rounded">Soft Corner</option>
+                <option value="circle">Circle</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Security Codes (QR & Barcode) -->
+        <div class="pt-4 border-t border-neutral-200 space-y-3">
+          <h3 class="text-[11px] font-mono font-bold uppercase tracking-wider text-neutral-400">Verification Codes</h3>
+          
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="text-xs font-medium text-neutral-700">Show QR Verification Code</span>
+            <input type="checkbox" id="toggle-qr" checked onchange="updateDesignSetting('showQR', this.checked)" class="w-4 h-4 accent-black rounded" />
+          </label>
+
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="text-xs font-medium text-neutral-700">Show Code128 Barcode (Back)</span>
+            <input type="checkbox" id="toggle-barcode" checked onchange="updateDesignSetting('showBarcode', this.checked)" class="w-4 h-4 accent-black rounded" />
+          </label>
+
+          <div>
+            <label class="block text-[11px] font-mono text-neutral-500 mb-1">QR Payload</label>
+            <select id="qr-mode-select" onchange="updateDesignSetting('qrMode', this.value)" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-neutral-300 bg-white">
+              <option value="url">Verification URL</option>
+              <option value="vcard">Embedded ID Metadata</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 4. High-Res Download & Print Export -->
+        <div class="pt-4 border-t border-neutral-200 space-y-2.5">
+          <h3 class="text-[11px] font-mono font-bold uppercase tracking-wider text-neutral-400">Export & Print</h3>
+          
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="exportSingleCard('png')" class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-black hover:bg-neutral-800 text-white text-xs font-semibold transition-colors">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> PNG 300DPI
+            </button>
+            <button onclick="exportSingleCard('jpg')" class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-black border border-neutral-300 text-xs font-semibold transition-colors">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i> JPG Image
+            </button>
+          </div>
+
+          <button onclick="exportSinglePDF(false)" class="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg border border-neutral-300 hover:border-black text-black text-xs font-semibold transition-colors">
+            <i data-lucide="file-text" class="w-4 h-4"></i> Print PDF (Front + Back)
+          </button>
+
+          <button onclick="exportSinglePDF(true)" class="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-neutral-900 hover:bg-black text-white text-xs font-semibold transition-colors">
+            <i data-lucide="grid-2x2" class="w-4 h-4"></i> A4 Print Sheet (w/ Crop Marks)
+          </button>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 4: BULK ID CARD GENERATOR (CSV / EXCEL UPLOAD)                   -->
+  <!-- ===================================================================== -->
+  <main id="view-bulk" class="hidden max-w-6xl mx-auto px-4 sm:px-6 py-8">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-black">Bulk ID Card Generator</h1>
+        <p class="text-sm text-neutral-500 mt-1">Upload a CSV spreadsheet to generate, preview, and download dozens of monochrome ID cards in one click.</p>
+      </div>
+      <button onclick="downloadSampleCSV()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white border border-neutral-300 hover:border-black text-black text-xs font-semibold">
+        <i data-lucide="file-down" class="w-4 h-4"></i>
+        <span>Download Sample CSV</span>
+      </button>
+    </div>
+
+    <!-- Stepper / Upload Dropzone -->
+    <div class="bg-white rounded-xl border border-neutral-200 p-6 mb-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+        <div class="md:col-span-2">
+          <label class="flex flex-col items-center justify-center p-8 border border-dashed border-neutral-400 hover:border-black rounded-xl bg-neutral-50 cursor-pointer transition-all">
+            <div class="w-11 h-11 rounded-lg bg-black text-white flex items-center justify-center mb-3">
+              <i data-lucide="upload" class="w-5 h-5"></i>
+            </div>
+            <span class="text-sm font-bold text-black">Click to upload CSV file</span>
+            <span class="text-xs text-neutral-500 mt-1">Columns: Full Name, ID Number, Designation, Department, Blood Group, Phone, Email</span>
+            <input type="file" accept=".csv" class="hidden" onchange="handleBulkCSVUpload(event)" />
+          </label>
+        </div>
+
+        <div class="bg-neutral-50 p-5 rounded-xl border border-neutral-200 space-y-3">
+          <h3 class="text-[11px] font-mono font-bold uppercase tracking-wider text-neutral-500">Demo Dataset</h3>
+          <p class="text-xs text-neutral-600 leading-relaxed">Test batch generation immediately with 4 pre-formatted employee records.</p>
+          <button onclick="loadDemoBulkData()" class="w-full py-2.5 px-4 rounded-lg bg-black hover:bg-neutral-800 text-white text-xs font-semibold transition-colors">
+            Load 4 Sample Records
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bulk Records Preview & Action Bar -->
+    <div id="bulk-workspace" class="hidden space-y-6">
+      <div class="bg-white rounded-xl border border-neutral-200 p-4 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <span class="px-3 py-1 rounded bg-black text-white font-mono text-xs font-bold" id="bulk-count-badge">0 RECORDS</span>
+          <span class="text-xs text-neutral-500">Uses active Editor template</span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="downloadBulkZIP()" id="btn-bulk-zip" class="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-black hover:bg-neutral-800 text-white text-xs font-semibold transition-colors">
+            <i data-lucide="archive" class="w-4 h-4"></i>
+            <span>Download All as ZIP</span>
+          </button>
+          <button onclick="downloadBulkPDF()" id="btn-bulk-pdf" class="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white border border-neutral-300 hover:border-black text-black text-xs font-semibold transition-colors">
+            <i data-lucide="printer" class="w-4 h-4"></i>
+            <span>Multi-Page Print PDF</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Data Table -->
+      <div class="bg-white rounded-xl border border-neutral-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-neutral-50 border-b border-neutral-200 text-[11px] font-mono uppercase text-neutral-500">
+                <th class="py-3 px-4">ID Number</th>
+                <th class="py-3 px-4">Full Name</th>
+                <th class="py-3 px-4">Designation</th>
+                <th class="py-3 px-4">Department</th>
+                <th class="py-3 px-4">Blood</th>
+                <th class="py-3 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="bulk-table-body" class="divide-y divide-neutral-100 text-xs">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- AUTH / PROFILE MODAL                                                  -->
+  <!-- ===================================================================== -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-md w-full p-6 border border-neutral-200 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-black">Workspace Settings</h3>
+        <button onclick="toggleAuthModal()" class="p-1 rounded-lg text-neutral-400 hover:text-black">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-[11px] font-mono uppercase text-neutral-500 mb-1">Administrator Name</label>
+          <input type="text" id="auth-name-input" value="Admin Workspace" class="w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 outline-none focus:border-black" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-mono uppercase text-neutral-500 mb-1">Organization Email</label>
+          <input type="email" value="hr-admin@nexatech.io" class="w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 outline-none focus:border-black" />
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button onclick="toggleAuthModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-neutral-600 hover:bg-neutral-100">Cancel</button>
+          <button onclick="saveUserProfile()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-black text-white hover:bg-neutral-800">Save Profile</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Offscreen Staging Area for Bulk Rendering -->
+  <div id="offscreen-render-host" style="position: fixed; left: -9999px; top: 0;"></div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC                                                     -->
+  <!-- ===================================================================== -->
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. STATE MANAGEMENT & HISTORY (UNDO / REDO)
+    // -------------------------------------------------------------------------
+    const DEFAULT_PHOTO = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80";
+
+    let appState = {
+      side: 'front', // 'front' | 'back'
+      canvasZoom: 1,
+      cardData: {
+        fullName: "Aarav Sharma",
+        idNumber: "EMP-2026-084",
+        designation: "Senior Product Lead",
+        department: "Engineering & UX",
+        dob: "14 Aug 1995",
+        bloodGroup: "B+",
+        phone: "+91 98110 44290",
+        email: "aarav.sharma@nexatech.io",
+        address: "Sector 62, Electronic City, Noida, UP 201309",
+        orgName: "NEXATECH SYSTEMS",
+        orgTagline: "INNOVATION & CLOUD LABS",
+        expiryDate: "31 Dec 2028",
+        orgContact: "+91 120 455 8900",
+        website: "www.nexatech.io",
+        terms: "1. This card is the property of the issuing organization and must be worn visibly at all times.\n2. If found, please return to the security desk or contact the helpline above."
+      },
+      media: {
+        photoUrl: DEFAULT_PHOTO,
+        photoZoom: 100,
+        photoX: 0,
+        photoY: 0,
+        logoUrl: null,
+        bgUrl: null
+      },
+      design: {
+        template: 'swiss-grid',
+        orientation: 'vertical', // 'vertical' | 'horizontal'
+        primaryColor: '#000000',
+        secondaryColor: '#525252',
+        fontFamily: 'Inter',
+        photoShape: 'square', // 'square' | 'rounded' | 'circle'
+        bwPhoto: true,
+        showQR: true,
+        showBarcode: true,
+        qrMode: 'url'
+      }
+    };
+
+    let historyStack = [];
+    let historyPointer = -1;
+
+    let savedCards = [
+      { id: "EMP-2026-084", name: "Aarav Sharma", role: "Senior Product Lead", dept: "Engineering", date: "Just now", color: "#000000" },
+      { id: "STU-2026-412", name: "Priya Nair", role: "B.Tech Computer Science", dept: "Class of 2027", date: "2 hours ago", color: "#262626" },
+      { id: "VIP-2026-019", name: "Vikramaditya Rao", role: "Keynote Speaker", dept: "TechSummit 2026", date: "Yesterday", color: "#525252" }
+    ];
+
+    let downloadLogs = [
+      { file: "Aarav_Sharma_ID.pdf", format: "PDF (Print)", time: "10 mins ago" },
+      { file: "Engineering_Batch_Q4.zip", format: "ZIP (42 Cards)", time: "Yesterday" }
+    ];
+
+    let bulkRecords = [];
+
+    const TEMPLATES_CATALOG = [
+      { id: 'swiss-grid', name: 'Swiss Editorial Light', category: 'corporate', primary: '#000000', secondary: '#525252', orient: 'vertical', desc: 'Crisp white card with hairline dividers, bold black header, and architectural grid.' },
+      { id: 'obsidian-noir', name: 'Obsidian Noir', category: 'corporate', primary: '#000000', secondary: '#a3a3a3', orient: 'vertical', desc: 'Inverted matte black credential with stark white typography and grayscale portrait.' },
+      { id: 'academic-mono', name: 'Academic Minimalist', category: 'education', primary: '#171717', secondary: '#737373', orient: 'vertical', desc: 'Clean campus ID highlighting student ID, department, blood group, and QR verify.' },
+      { id: 'minimal-stripe', name: 'Horizontal Architectural', category: 'corporate', primary: '#000000', secondary: '#404040', orient: 'horizontal', desc: 'Landscape CR80 pass with left structural column and balanced side-by-side layout.' },
+      { id: 'event-vip', name: 'Press & VIP Credential', category: 'event', primary: '#000000', secondary: '#737373', orient: 'vertical', desc: 'High-contrast all-access pass designed for conferences, galleries, and backstage.' },
+      { id: 'campus-horizontal', name: 'Faculty Monochrome', category: 'education', primary: '#262626', secondary: '#737373', orient: 'horizontal', desc: 'Minimal horizontal layout tailored for university faculty and research staff.' }
+    ];
+
+    // -------------------------------------------------------------------------
+    // 2. INITIALIZATION
+    // -------------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      bindEditorInputs();
+      renderDashboard();
+      renderTemplatesGrid('all');
+      pushHistory();
+      renderIDCard();
+    });
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `bg-black text-white border border-neutral-800 text-xs font-medium px-4 py-3 rounded-lg shadow-xl flex items-center gap-2 pointer-events-auto transition-all duration-300 translate-y-2 opacity-0`;
+      toast.innerHTML = `<i data-lucide="${type === 'error' ? 'alert-circle' : 'check'}" class="w-4 h-4 text-white"></i><span>${message}</span>`;
+      container.appendChild(toast);
+      lucide.createIcons();
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. NAVIGATION & VIEW SWITCHING
+    // -------------------------------------------------------------------------
+    function switchView(viewName) {
+      ['dashboard', 'editor', 'bulk', 'templates'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.add('hidden');
+        const btn = document.getElementById(`nav-${v}`);
+        if (btn) {
+          btn.classList.remove('bg-black', 'text-white');
+          btn.classList.add('text-neutral-600');
+        }
+      });
+
+      const target = document.getElementById(`view-${viewName}`);
+      target.classList.remove('hidden');
+      const activeBtn = document.getElementById(`nav-${viewName}`);
+      if (activeBtn) {
+        activeBtn.classList.add('bg-black', 'text-white');
+        activeBtn.classList.remove('text-neutral-600');
+      }
+
+      if (viewName === 'editor') {
+        renderIDCard();
+      }
+      lucide.createIcons();
+    }
+
+    function switchLeftTab(tab) {
+      ['person', 'org', 'media'].forEach(t => {
+        document.getElementById(`lpanel-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`ltab-${t}`);
+        btn.classList.remove('border-black', 'text-black');
+        btn.classList.add('border-transparent', 'text-neutral-500');
+      });
+      document.getElementById(`lpanel-${tab}`).classList.remove('hidden');
+      const active = document.getElementById(`ltab-${tab}`);
+      active.classList.add('border-black', 'text-black');
+      active.classList.remove('border-transparent', 'text-neutral-500');
+    }
+
+    function setMobileEditorTab(tab) {
+      const left = document.getElementById('editor-left-sidebar');
+      const center = document.getElementById('editor-center-canvas');
+      const right = document.getElementById('editor-right-sidebar');
+
+      [left, center, right].forEach(el => el.classList.add('hidden'));
+      ['data', 'preview', 'style'].forEach(t => {
+        const b = document.getElementById(`mob-tab-${t}`);
+        b.classList.remove('bg-black', 'text-white');
+        b.classList.add('text-neutral-600');
+      });
+
+      if (tab === 'data') {
+        left.classList.remove('hidden');
+        document.getElementById('mob-tab-data').classList.add('bg-black', 'text-white');
+      } else if (tab === 'preview') {
+        center.classList.remove('hidden');
+        center.classList.add('flex');
+        document.getElementById('mob-tab-preview').classList.add('bg-black', 'text-white');
+      } else {
+        right.classList.remove('hidden');
+        right.classList.add('flex');
+        document.getElementById('mob-tab-style').classList.add('bg-black', 'text-white');
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. DASHBOARD & TEMPLATES GALLERY RENDERING
+    // -------------------------------------------------------------------------
+    function renderDashboard() {
+      const list = document.getElementById('recent-cards-list');
+      list.innerHTML = savedCards.map(c => `
+        <div class="px-6 py-3.5 flex items-center justify-between hover:bg-neutral-50 transition-colors">
+          <div class="flex items-center gap-3.5">
+            <div class="w-9 h-9 rounded-lg text-white font-mono font-bold text-xs flex items-center justify-center" style="background-color: ${c.color}">
+              ${c.name.split(' ').map(n => n[0]).join('').slice(0,2)}
+            </div>
+            <div>
+              <div class="text-sm font-bold text-black">${c.name}</div>
+              <div class="text-xs text-neutral-500">${c.role} • <span class="font-mono text-neutral-700">${c.id}</span></div>
+            </div>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="hidden sm:inline text-xs font-mono text-neutral-400">${c.date}</span>
+            <button onclick="loadCardIntoEditor('${c.name}', '${c.id}', '${c.role}', '${c.dept}', '${c.color}')" class="px-3 py-1.5 rounded-md border border-neutral-300 hover:border-black text-black text-xs font-semibold transition-colors">Edit</button>
+          </div>
+        </div>
+      `).join('');
+
+      const dlList = document.getElementById('download-history-list');
+      dlList.innerHTML = downloadLogs.map(d => `
+        <div class="p-3 rounded-lg bg-neutral-50 border border-neutral-200 flex items-center justify-between">
+          <div class="flex items-center gap-2.5 overflow-hidden">
+            <i data-lucide="file-check-2" class="w-4 h-4 text-black shrink-0"></i>
+            <div class="truncate">
+              <div class="text-xs font-semibold text-black truncate">${d.file}</div>
+              <div class="text-[11px] font-mono text-neutral-500">${d.format}</div>
+            </div>
+          </div>
+          <span class="text-[11px] font-mono text-neutral-400 shrink-0 ml-2">${d.time}</span>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function renderTemplatesGrid(filter) {
+      const grid = document.getElementById('templates-grid');
+      const items = filter === 'all' ? TEMPLATES_CATALOG : TEMPLATES_CATALOG.filter(t => t.category === filter);
+      grid.innerHTML = items.map(t => {
+        const isNoir = t.id === 'obsidian-noir';
+        return `
+        <div class="bg-white rounded-xl border border-neutral-200 overflow-hidden hover:border-black transition-all flex flex-col">
+          <div class="h-44 p-5 flex items-center justify-center relative bg-neutral-100 border-b border-neutral-200">
+            <div class="${t.orient === 'vertical' ? 'w-28 h-36' : 'w-36 h-24'} ${isNoir ? 'bg-black border-neutral-800' : 'bg-white border-neutral-300'} rounded-lg shadow-sm border overflow-hidden flex flex-col">
+              <div class="h-7 w-full ${isNoir ? 'bg-neutral-900 border-b border-neutral-800' : 'bg-black'}"></div>
+              <div class="p-2 flex-1 flex flex-col items-center justify-center gap-1.5">
+                <div class="w-7 h-7 ${isNoir ? 'bg-neutral-800' : 'bg-neutral-200'}"></div>
+                <div class="w-16 h-1.5 ${isNoir ? 'bg-white' : 'bg-black'}"></div>
+                <div class="w-10 h-1 ${isNoir ? 'bg-neutral-600' : 'bg-neutral-400'}"></div>
+              </div>
+            </div>
+            <span class="absolute top-3 right-3 text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-white border border-neutral-200 text-black">${t.orient}</span>
+          </div>
+          <div class="p-5 flex-1 flex flex-col justify-between">
+            <div>
+              <h3 class="font-bold text-black text-base">${t.name}</h3>
+              <p class="text-xs text-neutral-500 mt-1 leading-relaxed">${t.desc}</p>
+            </div>
+            <button onclick="selectTemplateFromGallery('${t.id}')" class="mt-4 w-full py-2.5 rounded-lg bg-black hover:bg-neutral-800 text-white text-xs font-semibold transition-colors">
+              Use Template
+            </button>
+          </div>
+        </div>
+      `}).join('');
+    }
+
+    function filterTemplates(cat, btnEl) {
+      document.querySelectorAll('.tpl-filter').forEach(btn => {
+        btn.classList.remove('bg-black', 'text-white');
+        btn.classList.add('bg-white', 'border', 'border-neutral-200', 'text-neutral-600');
+      });
+      if (btnEl) {
+        btnEl.classList.add('bg-black', 'text-white');
+        btnEl.classList.remove('bg-white', 'border', 'border-neutral-200', 'text-neutral-600');
+      }
+      renderTemplatesGrid(cat);
+    }
+
+    function selectTemplateFromGallery(tplId) {
+      const tpl = TEMPLATES_CATALOG.find(t => t.id === tplId);
+      if (tpl) {
+        appState.design.primaryColor = tpl.primary;
+        appState.design.secondaryColor = tpl.secondary;
+        appState.design.orientation = tpl.orient;
+        document.getElementById('primary-color-picker').value = tpl.primary;
+        applyTemplatePreset(tplId.includes('horizontal') ? 'minimal-stripe' : tplId);
+      }
+      switchView('editor');
+      showToast(`Applied "${tpl.name}"`);
+    }
+
+    function loadCardIntoEditor(name, id, role, dept, color) {
+      appState.cardData.fullName = name;
+      appState.cardData.idNumber = id;
+      appState.cardData.designation = role;
+      appState.cardData.department = dept;
+      appState.design.primaryColor = color;
+      syncInputsFromState();
+      switchView('editor');
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. EDITOR INPUT BINDINGS, UNDO/REDO & MEDIA CONTROLS
+    // -------------------------------------------------------------------------
+    function bindEditorInputs() {
+      document.querySelectorAll('.card-input').forEach(input => {
+        input.addEventListener('input', (e) => {
+          const field = e.target.dataset.field;
+          appState.cardData[field] = e.target.value;
+          renderIDCard();
+        });
+        input.addEventListener('change', () => pushHistory());
+      });
+    }
+
+    function syncInputsFromState() {
+      document.querySelectorAll('.card-input').forEach(input => {
+        const field = input.dataset.field;
+        if (appState.cardData[field] !== undefined) {
+          input.value = appState.cardData[field];
+        }
+      });
+    }
+
+    function pushHistory() {
+      const snapshot = JSON.stringify({
+        cardData: appState.cardData,
+        design: appState.design
+      });
+      if (historyPointer < historyStack.length - 1) {
+        historyStack = historyStack.slice(0, historyPointer + 1);
+      }
+      historyStack.push(snapshot);
+      if (historyStack.length > 25) historyStack.shift();
+      historyPointer = historyStack.length - 1;
+      updateHistoryButtons();
+    }
+
+    function undoAction() {
+      if (historyPointer > 0) {
+        historyPointer--;
+        const state = JSON.parse(historyStack[historyPointer]);
+        appState.cardData = state.cardData;
+        appState.design = state.design;
+        syncInputsFromState();
+        renderIDCard();
+        updateHistoryButtons();
+      }
+    }
+
+    function redoAction() {
+      if (historyPointer < historyStack.length - 1) {
+        historyPointer++;
+        const state = JSON.parse(historyStack[historyPointer]);
+        appState.cardData = state.cardData;
+        appState.design = state.design;
+        syncInputsFromState();
+        renderIDCard();
+        updateHistoryButtons();
+      }
+    }
+
+    function updateHistoryButtons() {
+      document.getElementById('btn-undo').disabled = historyPointer <= 0;
+      document.getElementById('btn-redo').disabled = historyPointer >= historyStack.length - 1;
+    }
+
+    function handleImageUpload(event, target) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        if (target === 'photo') {
+          appState.media.photoUrl = e.target.result;
+          showToast('Photograph uploaded');
+        } else if (target === 'logo') {
+          appState.media.logoUrl = e.target.result;
+          showToast('Organization logo updated');
+        } else if (target === 'bg') {
+          appState.media.bgUrl = e.target.result;
+          showToast('Watermark applied');
+        }
+        renderIDCard();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function updatePhotoTransform() {
+      appState.media.photoZoom = document.getElementById('photo-zoom').value;
+      appState.media.photoX = document.getElementById('photo-x').value;
+      appState.media.photoY = document.getElementById('photo-y').value;
+      document.getElementById('photo-zoom-val').innerText = `${appState.media.photoZoom}%`;
+      renderIDCard();
+    }
+
+    function resetPhoto() {
+      appState.media.photoUrl = DEFAULT_PHOTO;
+      appState.media.photoZoom = 100;
+      appState.media.photoX = 0;
+      appState.media.photoY = 0;
+      renderIDCard();
+    }
+
+    function resetLogo() {
+      appState.media.logoUrl = null;
+      renderIDCard();
+    }
+
+    function clearBgImage() {
+      appState.media.bgUrl = null;
+      renderIDCard();
+    }
+
+    function setCardSide(side) {
+      appState.side = side;
+      const fBtn = document.getElementById('btn-side-front');
+      const bBtn = document.getElementById('btn-side-back');
+      if (side === 'front') {
+        fBtn.className = 'px-3 py-1 rounded-md text-xs font-semibold bg-black text-white transition-all';
+        bBtn.className = 'px-3 py-1 rounded-md text-xs font-semibold text-neutral-600 hover:text-black transition-all';
+      } else {
+        bBtn.className = 'px-3 py-1 rounded-md text-xs font-semibold bg-black text-white transition-all';
+        fBtn.className = 'px-3 py-1 rounded-md text-xs font-semibold text-neutral-600 hover:text-black transition-all';
+      }
+      renderIDCard();
+    }
+
+    function adjustCanvasZoom(delta) {
+      appState.canvasZoom = Math.min(1.4, Math.max(0.6, +(appState.canvasZoom + delta).toFixed(1)));
+      document.getElementById('card-zoom-wrapper').style.transform = `scale(${appState.canvasZoom})`;
+      document.getElementById('canvas-zoom-label').innerText = `${Math.round(appState.canvasZoom * 100)}%`;
+    }
+
+    function setOrientation(orient) {
+      appState.design.orientation = orient;
+      const vBtn = document.getElementById('orient-vertical');
+      const hBtn = document.getElementById('orient-horizontal');
+      if (orient === 'vertical') {
+        vBtn.className = 'flex items-center justify-center gap-2 py-2 px-3 rounded-lg border-2 border-black bg-neutral-100 text-black text-xs font-semibold';
+        hBtn.className = 'flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-neutral-200 text-neutral-600 hover:border-black text-xs font-semibold';
+        document.getElementById('card-dim-status').innerText = 'CR80 STANDARD • VERTICAL (54MM × 85.6MM)';
+      } else {
+        hBtn.className = 'flex items-center justify-center gap-2 py-2 px-3 rounded-lg border-2 border-black bg-neutral-100 text-black text-xs font-semibold';
+        vBtn.className = 'flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-neutral-200 text-neutral-600 hover:border-black text-xs font-semibold';
+        document.getElementById('card-dim-status').innerText = 'CR80 STANDARD • HORIZONTAL (85.6MM × 54MM)';
+      }
+      pushHistory();
+      renderIDCard();
+    }
+
+    function setBrandColor(hex) {
+      appState.design.primaryColor = hex;
+      document.getElementById('primary-color-picker').value = hex;
+      pushHistory();
+      renderIDCard();
+    }
+
+    function updateDesignSetting(key, val) {
+      appState.design[key] = val;
+      pushHistory();
+      renderIDCard();
+    }
+
+    function applyTemplatePreset(preset) {
+      appState.design.template = preset;
+      if (preset === 'obsidian-noir') {
+        appState.design.primaryColor = '#000000';
+      } else if (preset === 'academic-mono') {
+        appState.design.primaryColor = '#171717';
+      } else {
+        appState.design.primaryColor = '#000000';
+      }
+      document.getElementById('primary-color-picker').value = appState.design.primaryColor;
+      pushHistory();
+      renderIDCard();
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. CORE ID CARD RENDERING ENGINE (BLACK & WHITE MINIMAL ARCHITECTURE)
+    // -------------------------------------------------------------------------
+    function buildCardHTML(data, media, design, side, uidSuffix = 'main') {
+      const isVertical = design.orientation === 'vertical';
+      const isDark = design.template === 'obsidian-noir';
+      const primary = design.primaryColor || '#000000';
+      const photoFilter = design.bwPhoto ? 'grayscale contrast-125' : '';
+
+      const shapeClass = design.photoShape === 'circle'
+        ? 'rounded-full'
+        : design.photoShape === 'rounded' ? 'rounded-xl' : 'rounded-none';
+
+      const logoBlock = media.logoUrl
+        ? `<img src="${media.logoUrl}" class="h-7 w-auto object-contain ${design.bwPhoto ? 'grayscale' : ''}" crossorigin="anonymous" />`
+        : `<div class="w-7 h-7 flex items-center justify-center font-mono font-extrabold text-xs border ${isDark ? 'bg-white text-black border-white' : 'bg-black text-white border-black'}">
+             ${data.orgName.slice(0,2).toUpperCase()}
+           </div>`;
+
+      const bgOverlay = media.bgUrl
+        ? `<img src="${media.bgUrl}" class="absolute inset-0 w-full h-full object-cover opacity-5 grayscale pointer-events-none" crossorigin="anonymous" />`
+        : '';
+
+      // BACK SIDE RENDER (SWISS MINIMAL MONOCHROME)
+      if (side === 'back') {
+        return `
+          <div class="w-full h-full flex flex-col justify-between relative ${isDark ? 'bg-black text-white' : 'bg-white text-black'}" style="font-family: '${design.fontFamily}', sans-serif;">
+            ${bgOverlay}
+            <!-- Magnetic Stripe -->
+            <div class="pt-5">
+              <div class="w-full h-9 ${isDark ? 'bg-neutral-800' : 'bg-black'}"></div>
+            </div>
+
+            <div class="px-6 py-3 flex-1 flex flex-col justify-between text-xs z-10">
+              <div class="space-y-2">
+                <div class="flex justify-between border-b ${isDark ? 'border-neutral-800' : 'border-neutral-200'} pb-1.5">
+                  <span class="font-mono text-[10px] uppercase tracking-wider text-neutral-400">DOB</span>
+                  <span class="font-semibold">${data.dob || '—'}</span>
+                </div>
+                <div class="flex justify-between border-b ${isDark ? 'border-neutral-800' : 'border-neutral-200'} pb-1.5">
+                  <span class="font-mono text-[10px] uppercase tracking-wider text-neutral-400">Phone</span>
+                  <span class="font-semibold">${data.phone || '—'}</span>
+                </div>
+                <div class="flex justify-between border-b ${isDark ? 'border-neutral-800' : 'border-neutral-200'} pb-1.5">
+                  <span class="font-mono text-[10px] uppercase tracking-wider text-neutral-400">Email</span>
+                  <span class="font-semibold truncate max-w-[175px]">${data.email || '—'}</span>
+                </div>
+                <div>
+                  <span class="font-mono text-[10px] uppercase tracking-wider text-neutral-400 block mb-0.5">Address</span>
+                  <p class="font-medium text-[11px] leading-snug ${isDark ? 'text-neutral-300' : 'text-neutral-700'}">${data.address}</p>
+                </div>
+              </div>
+
+              <!-- Terms Box -->
+              <div class="my-2 p-2.5 border ${isDark ? 'border-neutral-800 bg-neutral-950 text-neutral-400' : 'border-neutral-200 bg-neutral-50 text-neutral-600'} text-[10px] leading-relaxed whitespace-pre-line">
+                ${data.terms}
+              </div>
+
+              <!-- Barcode & Authorized Signatory -->
+              <div class="flex items-end justify-between gap-2 pt-1">
+                <div class="flex-1">
+                  ${design.showBarcode ? `<svg id="barcode-${uidSuffix}" class="max-h-11 w-full"></svg>` : ''}
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="font-serif italic text-sm ${isDark ? 'text-white' : 'text-black'}">Auth. Signatory</div>
+                  <div class="h-px w-24 ${isDark ? 'bg-neutral-700' : 'bg-black'} my-0.5"></div>
+                  <div class="text-[9px] font-mono uppercase tracking-widest text-neutral-400">Authorized</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Footer Bar -->
+            <div class="px-5 py-2.5 text-[10px] font-mono flex items-center justify-between border-t ${isDark ? 'bg-neutral-950 text-neutral-300 border-neutral-800' : 'bg-black text-white border-black'}">
+              <span>${data.website}</span>
+              <span>${data.orgContact}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      // FRONT SIDE: HORIZONTAL ARCHITECTURAL LAYOUT
+      if (!isVertical) {
+        return `
+          <div class="w-full h-full flex relative overflow-hidden ${isDark ? 'bg-black text-white' : 'bg-white text-black'}" style="font-family: '${design.fontFamily}', sans-serif;">
+            ${bgOverlay}
+            <!-- Solid Monochrome Left Spine -->
+            <div class="w-3.5 h-full shrink-0" style="background-color: ${isDark ? '#ffffff' : primary}"></div>
+            
+            <div class="flex-1 p-5 flex flex-col justify-between z-10">
+              <!-- Top Org Header -->
+              <div class="flex items-center justify-between border-b ${isDark ? 'border-neutral-800' : 'border-neutral-200'} pb-2.5">
+                <div class="flex items-center gap-2.5">
+                  ${logoBlock}
+                  <div>
+                    <div class="font-extrabold text-sm tracking-wider leading-tight uppercase">${data.orgName}</div>
+                    <div class="text-[9px] font-mono tracking-widest uppercase text-neutral-400">${data.orgTagline}</div>
+                  </div>
+                </div>
+                <span class="text-[10px] font-mono font-bold px-2 py-0.5 border ${isDark ? 'border-neutral-700 text-white' : 'border-black text-black'}">${data.idNumber}</span>
+              </div>
+
+              <!-- Middle Profile Row -->
+              <div class="flex items-center gap-4 my-auto py-2">
+                <div class="w-24 h-24 ${shapeClass} overflow-hidden border shrink-0 ${isDark ? 'border-neutral-700 bg-neutral-900' : 'border-black bg-neutral-100'}">
+                  <img src="${media.photoUrl}" crossorigin="anonymous" class="w-full h-full object-cover ${photoFilter}" style="transform: scale(${media.photoZoom/100}) translate(${media.photoX}px, ${media.photoY}px)" />
+                </div>
+                <div class="flex-1 min-w-0">
+                  <h2 class="text-lg font-extrabold tracking-tight truncate">${data.fullName}</h2>
+                  <p class="text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-2">${data.designation}</p>
+                  <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] border-t ${isDark ? 'border-neutral-800' : 'border-neutral-200'} pt-2">
+                    <div><span class="font-mono text-[10px] text-neutral-400">DEPT:</span> <span class="font-semibold">${data.department}</span></div>
+                    ${data.bloodGroup ? `<div><span class="font-mono text-[10px] text-neutral-400">BLOOD:</span> <span class="font-bold">${data.bloodGroup}</span></div>` : ''}
+                    <div class="col-span-2"><span class="font-mono text-[10px] text-neutral-400">VALID:</span> <span class="font-semibold">${data.expiryDate}</span></div>
+                  </div>
+                </div>
+                ${design.showQR ? `<div class="p-1.5 bg-white border border-neutral-300 shrink-0"><canvas id="qr-${uidSuffix}"></canvas></div>` : ''}
+              </div>
+
+              <!-- Bottom Strip -->
+              <div class="flex items-center justify-between text-[10px] font-mono text-neutral-400 pt-1.5 border-t ${isDark ? 'border-neutral-800' : 'border-neutral-200'}">
+                <span>${data.email}</span>
+                <span class="${isDark ? 'text-white' : 'text-black'} font-semibold">${data.website}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // FRONT SIDE: VERTICAL SWISS MINIMAL LAYOUT
+      return `
+        <div class="w-full h-full flex flex-col justify-between relative overflow-hidden ${isDark ? 'bg-black text-white' : 'bg-white text-black'}" style="font-family: '${design.fontFamily}', sans-serif;">
+          ${bgOverlay}
+          
+          <!-- Stark Architectural Header -->
+          <div class="pt-5 pb-4 px-5 border-b ${isDark ? 'bg-neutral-950 border-neutral-800 text-white' : 'bg-black border-black text-white'}" style="${!isDark ? `background-color: ${primary}; border-color: ${primary}` : ''}">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                ${logoBlock}
+                <div>
+                  <div class="font-extrabold text-sm tracking-wider leading-tight uppercase">${data.orgName}</div>
+                  <div class="text-[9px] font-mono tracking-widest uppercase text-neutral-400">${data.orgTagline}</div>
+                </div>
+              </div>
+              <span class="text-[9px] font-mono uppercase tracking-widest px-1.5 py-0.5 border border-neutral-700 text-neutral-300">ID</span>
+            </div>
+          </div>
+
+          <!-- Centered Editorial Portrait -->
+          <div class="flex flex-col items-center pt-5 px-5 z-10">
+            <div class="w-28 h-28 ${shapeClass} overflow-hidden border-2 ${isDark ? 'border-white bg-neutral-900' : 'border-black bg-neutral-100'}">
+              <img src="${media.photoUrl}" crossorigin="anonymous" class="w-full h-full object-cover ${photoFilter}" style="transform: scale(${media.photoZoom/100}) translate(${media.photoX}px, ${media.photoY}px)" />
+            </div>
+
+            <h2 class="mt-3.5 text-xl font-extrabold tracking-tight text-center leading-tight">${data.fullName}</h2>
+            <span class="mt-1 px-2.5 py-0.5 border ${isDark ? 'border-neutral-700 text-neutral-300' : 'border-neutral-300 text-neutral-700'} text-[10px] font-mono uppercase tracking-widest">
+              ${data.designation}
+            </span>
+          </div>
+
+          <!-- Swiss Grid Metadata & QR Code -->
+          <div class="px-5 my-auto pt-3 z-10">
+            <div class="flex items-center justify-between gap-3 p-3 border ${isDark ? 'border-neutral-800 bg-neutral-950' : 'border-neutral-200 bg-neutral-50'}">
+              <div class="space-y-1.5 text-[11px] flex-1">
+                <div>
+                  <span class="text-[9px] font-mono uppercase tracking-widest text-neutral-400 block">ID Number</span>
+                  <span class="font-mono font-bold text-xs">${data.idNumber}</span>
+                </div>
+                <div>
+                  <span class="text-[9px] font-mono uppercase tracking-widest text-neutral-400 block">Department</span>
+                  <span class="font-semibold">${data.department}</span>
+                </div>
+                <div class="flex gap-4">
+                  ${data.bloodGroup ? `<div><span class="text-[9px] font-mono uppercase tracking-widest text-neutral-400 block">Blood</span><span class="font-bold">${data.bloodGroup}</span></div>` : ''}
+                  <div><span class="text-[9px] font-mono uppercase tracking-widest text-neutral-400 block">Valid Thru</span><span class="font-semibold">${data.expiryDate}</span></div>
+                </div>
+              </div>
+
+              ${design.showQR ? `
+                <div class="p-1.5 bg-white border border-neutral-300 shrink-0 flex flex-col items-center">
+                  <canvas id="qr-${uidSuffix}"></canvas>
+                  <span class="text-[7px] font-mono text-black tracking-widest mt-0.5">VERIFY</span>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+
+          <!-- Minimal Footer Strip -->
+          <div class="py-2.5 px-5 flex items-center justify-between text-[9px] font-mono tracking-wider uppercase border-t ${isDark ? 'bg-neutral-950 text-neutral-400 border-neutral-800' : 'bg-black text-white border-black'}" style="${!isDark ? `background-color: ${primary}` : ''}">
+            <span>${data.website}</span>
+            <span>${data.orgContact}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function hydrateCodes(data, design, side, uidSuffix = 'main') {
+      if (side === 'front' && design.showQR) {
+        const qrCanvas = document.getElementById(`qr-${uidSuffix}`);
+        if (qrCanvas && window.QRious) {
+          const payload = design.qrMode === 'url'
+            ? `https://verify.cardforge.io/id/${encodeURIComponent(data.idNumber)}`
+            : `ID:${data.idNumber}|NAME:${data.fullName}|ORG:${data.orgName}`;
+          new QRious({
+            element: qrCanvas,
+            value: payload,
+            size: design.orientation === 'vertical' ? 72 : 66,
+            level: 'M',
+            foreground: '#000000',
+            background: '#ffffff'
+          });
+        }
+      }
+      if (side === 'back' && design.showBarcode) {
+        const svgEl = document.getElementById(`barcode-${uidSuffix}`);
+        if (svgEl && window.JsBarcode) {
+          try {
+            JsBarcode(svgEl, data.idNumber || '000000', {
+              format: 'CODE128',
+              width: 1.5,
+              height: 36,
+              displayValue: true,
+              fontSize: 10,
+              margin: 0,
+              background: 'transparent',
+              lineColor: design.template === 'obsidian-noir' ? '#ffffff' : '#000000'
+            });
+          } catch (e) {
+            console.warn('Barcode error', e);
+          }
+        }
+      }
+    }
+
+    function renderIDCard() {
+      const container = document.getElementById('id-card-render');
+      const isVertical = appState.design.orientation === 'vertical';
+      container.style.width = isVertical ? '340px' : '540px';
+      container.style.height = isVertical ? '540px' : '340px';
+
+      container.innerHTML = buildCardHTML(appState.cardData, appState.media, appState.design, appState.side, 'main');
+      hydrateCodes(appState.cardData, appState.design, appState.side, 'main');
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. HIGH-RES EXPORT (PNG, JPG, PRINT PDF, A4 SHEET IMPOSITION)
+    // -------------------------------------------------------------------------
+    async function captureCardCanvas(data = appState.cardData, side = appState.side) {
+      const host = document.getElementById('offscreen-render-host');
+      const isVertical = appState.design.orientation === 'vertical';
+      const wrapper = document.createElement('div');
+      wrapper.style.width = isVertical ? '340px' : '540px';
+      wrapper.style.height = isVertical ? '540px' : '340px';
+      wrapper.innerHTML = buildCardHTML(data, appState.media, appState.design, side, 'export');
+      host.innerHTML = '';
+      host.appendChild(wrapper);
+      hydrateCodes(data, appState.design, side, 'export');
+
+      // Allow images/fonts a brief tick to paint
+      await new Promise(r => setTimeout(r, 80));
+      const canvas = await html2canvas(wrapper, {
+        scale: 3, // ~300 DPI equivalent
+        useCORS: true,
+        backgroundColor: '#ffffff'
+      });
+      host.innerHTML = '';
+      return canvas;
+    }
+
+    async function exportSingleCard(format) {
+      showToast(`Rendering high-res ${format.toUpperCase()}...`);
+      const canvas = await captureCardCanvas(appState.cardData, appState.side);
+      const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+      const link = document.createElement('a');
+      const filename = `${appState.cardData.fullName.replace(/\s+/g, '_')}_${appState.side}.${format}`;
+      link.download = filename;
+      link.href = canvas.toDataURL(mime, 0.95);
+      link.click();
+
+      logDownload(filename, `${format.toUpperCase()} (300 DPI)`);
+      showToast(`Downloaded ${filename}`);
+    }
+
+    async function exportSinglePDF(isA4Sheet = false) {
+      showToast(isA4Sheet ? 'Generating A4 print sheet...' : 'Generating Front & Back PDF...');
+      const { jsPDF } = window.jspdf;
+      const isVertical = appState.design.orientation === 'vertical';
+      const frontCanvas = await captureCardCanvas(appState.cardData, 'front');
+      const frontImg = frontCanvas.toDataURL('image/png');
+
+      if (!isA4Sheet) {
+        // Exact CR80 Print Dimensions in mm (54 x 85.6)
+        const w = isVertical ? 54 : 85.6;
+        const h = isVertical ? 85.6 : 54;
+        const doc = new jsPDF({
+          orientation: isVertical ? 'portrait' : 'landscape',
+          unit: 'mm',
+          format: [w, h]
+        });
+        doc.addImage(frontImg, 'PNG', 0, 0, w, h);
+
+        // Add Back Side as Page 2
+        const backCanvas = await captureCardCanvas(appState.cardData, 'back');
+        doc.addPage([w, h], isVertical ? 'portrait' : 'landscape');
+        doc.addImage(backCanvas.toDataURL('image/png'), 'PNG', 0, 0, w, h);
+
+        const filename = `${appState.cardData.fullName.replace(/\s+/g, '_')}_PrintReady.pdf`;
+        doc.save(filename);
+        logDownload(filename, 'PDF (Front + Back)');
+        showToast('Print-ready PDF downloaded!');
+      } else {
+        // A4 Sheet (210mm x 297mm) with 8 cards (2 cols x 4 rows) + crop marks
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        const cardW = isVertical ? 54 : 85.6;
+        const cardH = isVertical ? 85.6 : 54;
+        const cols = 2;
+        const rows = isVertical ? 3 : 4;
+        const marginX = (210 - (cols * cardW + 10)) / 2;
+        const marginY = (297 - (rows * cardH + (rows - 1) * 6)) / 2;
+
+        doc.setFontSize(8);
+        doc.setTextColor(120);
+        doc.text(`CardForge Print Sheet • CR80 Standard • ${appState.cardData.orgName}`, marginX, marginY - 4);
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const x = marginX + c * (cardW + 10);
+            const y = marginY + r * (cardH + 6);
+            doc.addImage(frontImg, 'PNG', x, y, cardW, cardH);
+            // Light cut border
+            doc.setDrawColor(200);
+            doc.rect(x, y, cardW, cardH);
+          }
+        }
+
+        const filename = `${appState.cardData.idNumber}_A4_PrintSheet.pdf`;
+        doc.save(filename);
+        logDownload(filename, 'A4 Print Sheet');
+        showToast('A4 Imposition Sheet downloaded!');
+      }
+    }
+
+    function saveCurrentCardToDashboard() {
+      savedCards.unshift({
+        id: appState.cardData.idNumber,
+        name: appState.cardData.fullName,
+        role: appState.cardData.designation,
+        dept: appState.cardData.department,
+        date: 'Just now',
+        color: appState.design.primaryColor
+      });
+      const totalEl = document.getElementById('stat-total-cards');
+      totalEl.innerText = (parseInt(totalEl.innerText.replace(/,/g, '')) + 1).toLocaleString();
+      renderDashboard();
+      showToast('Card saved to Dashboard!');
+    }
+
+    function logDownload(file, format) {
+      downloadLogs.unshift({ file, format, time: 'Just now' });
+      renderDashboard();
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. BULK CSV UPLOAD & BATCH EXPORT
+    // -------------------------------------------------------------------------
+    function downloadSampleCSV() {
+      const csvContent = [
+        "Full Name,ID Number,Designation,Department,Blood Group,Phone,Email",
+        "Ananya Verma,EMP-2026-101,UI/UX Designer,Design Studio,O+,+91 98201 11223,ananya.v@nexatech.io",
+        "Rohan Kulkarni,EMP-2026-102,Backend Architect,Cloud Infra,A+,+91 98201 44556,rohan.k@nexatech.io",
+        "Meera Krishnan,EMP-2026-103,HR Business Partner,People Ops,B-,+91 98201 77889,meera.k@nexatech.io",
+        "Kabir Malhotra,EMP-2026-104,Data Scientist,AI Research,AB+,+91 98201 99001,kabir.m@nexatech.io"
+      ].join("\n");
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = "CardForge_Bulk_Template.csv";
+      link.click();
+      showToast('Sample CSV template downloaded');
+    }
+
+    function loadDemoBulkData() {
+      bulkRecords = [
+        { fullName: "Ananya Verma", idNumber: "EMP-2026-101", designation: "UI/UX Designer", department: "Design Studio", bloodGroup: "O+", phone: "+91 98201 11223", email: "ananya.v@nexatech.io" },
+        { fullName: "Rohan Kulkarni", idNumber: "EMP-2026-102", designation: "Backend Architect", department: "Cloud Infra", bloodGroup: "A+", phone: "+91 98201 44556", email: "rohan.k@nexatech.io" },
+        { fullName: "Meera Krishnan", idNumber: "EMP-2026-103", designation: "HR Business Partner", department: "People Ops", bloodGroup: "B-", phone: "+91 98201 77889", email: "meera.k@nexatech.io" },
+        { fullName: "Kabir Malhotra", idNumber: "EMP-2026-104", designation: "Data Scientist", department: "AI Research", bloodGroup: "AB+", phone: "+91 98201 99001", email: "kabir.m@nexatech.io" }
+      ];
+      renderBulkTable();
+      showToast('Loaded 4 demo records');
+    }
+
+    function handleBulkCSVUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      Papa.parse(file, {
+        header: true,
+        skipEmptyLines: true,
+        complete: (results) => {
+          bulkRecords = results.data.map((row, idx) => ({
+            fullName: row['Full Name'] || row['fullName'] || row['Name'] || `User ${idx + 1}`,
+            idNumber: row['ID Number'] || row['idNumber'] || row['ID'] || `ID-10${idx + 1}`,
+            designation: row['Designation'] || row['Class'] || row['Role'] || 'Member',
+            department: row['Department'] || row['Dept'] || 'General',
+            bloodGroup: row['Blood Group'] || row['Blood'] || 'O+',
+            phone: row['Phone'] || row['Phone Number'] || '',
+            email: row['Email'] || row['Email Address'] || ''
+          }));
+          renderBulkTable();
+          showToast(`Imported ${bulkRecords.length} records from CSV`);
+        }
+      });
+    }
+
+    function renderBulkTable() {
+      document.getElementById('bulk-workspace').classList.remove('hidden');
+      document.getElementById('bulk-count-badge').innerText = `${bulkRecords.length} RECORDS LOADED`;
+      const tbody = document.getElementById('bulk-table-body');
+      tbody.innerHTML = bulkRecords.map((rec, i) => `
+        <tr class="hover:bg-neutral-50 transition-colors">
+          <td class="py-3 px-4 font-mono font-semibold text-neutral-800">${rec.idNumber}</td>
+          <td class="py-3 px-4 font-bold text-black">${rec.fullName}</td>
+          <td class="py-3 px-4 text-neutral-600">${rec.designation}</td>
+          <td class="py-3 px-4 text-neutral-600">${rec.department}</td>
+          <td class="py-3 px-4 font-mono font-bold text-black">${rec.bloodGroup}</td>
+          <td class="py-3 px-4 text-right">
+            <button onclick="previewBulkRow(${i})" class="px-3 py-1 rounded-md border border-neutral-300 hover:border-black bg-white text-black font-semibold transition-colors">Open in Editor</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function previewBulkRow(index) {
+      const rec = bulkRecords[index];
+      Object.assign(appState.cardData, rec);
+      syncInputsFromState();
+      switchView('editor');
+      showToast(`Previewing ${rec.fullName}`);
+    }
+
+    async function downloadBulkZIP() {
+      if (!bulkRecords.length) return;
+      const btn = document.getElementById('btn-bulk-zip');
+      btn.disabled = true;
+      showToast(`Generating ${bulkRecords.length} cards into ZIP...`);
+
+      const zip = new JSZip();
+      for (const rec of bulkRecords) {
+        const mergedData = { ...appState.cardData, ...rec };
+        const canvas = await captureCardCanvas(mergedData, 'front');
+        const base64 = canvas.toDataURL('image/png').split(',')[1];
+        zip.file(`${rec.idNumber}_${rec.fullName.replace(/\s+/g, '_')}.png`, base64, { base64: true });
+      }
+
+      const content = await zip.generateAsync({ type: 'blob' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(content);
+      link.download = `Bulk_ID_Cards_${bulkRecords.length}.zip`;
+      link.click();
+
+      btn.disabled = false;
+      logDownload(`Bulk_ID_Cards_${bulkRecords.length}.zip`, `ZIP (${bulkRecords.length} PNGs)`);
+      showToast('Bulk ZIP archive downloaded!');
+    }
+
+    async function downloadBulkPDF() {
+      if (!bulkRecords.length) return;
+      const btn = document.getElementById('btn-bulk-pdf');
+      btn.disabled = true;
+      showToast(`Compiling ${bulkRecords.length}-page print PDF...`);
+
+      const { jsPDF } = window.jspdf;
+      const isVertical = appState.design.orientation === 'vertical';
+      const w = isVertical ? 54 : 85.6;
+      const h = isVertical ? 85.6 : 54;
+      const doc = new jsPDF({ orientation: isVertical ? 'portrait' : 'landscape', unit: 'mm', format: [w, h] });
+
+      for (let i = 0; i < bulkRecords.length; i++) {
+        if (i > 0) doc.addPage([w, h], isVertical ? 'portrait' : 'landscape');
+        const mergedData = { ...appState.cardData, ...bulkRecords[i] };
+        const canvas = await captureCardCanvas(mergedData, 'front');
+        doc.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, w, h);
+      }
+
+      const filename = `Bulk_Print_Batch_${bulkRecords.length}.pdf`;
+      doc.save(filename);
+      btn.disabled = false;
+      logDownload(filename, `PDF (${bulkRecords.length} Cards)`);
+      showToast('Multi-page print PDF downloaded!');
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. USER PROFILE MODAL
+    // -------------------------------------------------------------------------
+    function toggleAuthModal() {
+      document.getElementById('auth-modal').classList.toggle('hidden');
+    }
+
+    function saveUserProfile() {
+      const name = document.getElementById('auth-name-input').value.trim() || 'Admin Workspace';
+      document.getElementById('user-display-name').innerText = name;
+      document.getElementById('user-avatar').innerText = name.split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase();
+      toggleAuthModal();
+      showToast('Workspace profile updated');
+    }
+  </script>
+</body>
+</html>
